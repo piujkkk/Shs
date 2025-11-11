@@ -1,0 +1,318 @@
+-- LocalScript (colocar em StarterPlayerScripts)
+-- ESP + Menu menor com opção Speed Boost (dobra a velocidade do personagem)
+-- Uso: este script é para jogos que você controla. Coloque em StarterPlayerScripts no Roblox Studio.
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+-- Config padrão
+local DEFAULT_COLOR = Color3.fromRGB(255, 0, 0)
+
+-- Estado
+local enabledESP = true
+local espColor = DEFAULT_COLOR
+local speedBoostEnabled = false
+
+-- Armazenamento
+local highlights = {}   -- player -> Highlight
+
+-- Guardar WalkSpeed original do jogador local (atualiza com cada CharacterAdded)
+local baseWalkSpeed = nil
+
+-- Funções utilitárias
+local function createHighlightForCharacter(char)
+	if not char or not char:IsA("Model") then return nil end
+	-- evita duplicar
+	for _, c in ipairs(char:GetChildren()) do
+		if c:IsA("Highlight") and c.Name == "ESPHighlight" then
+			return c
+		end
+	end
+	local h = Instance.new("Highlight")
+	h.Name = "ESPHighlight"
+	h.Enabled = enabledESP
+	h.FillColor = espColor
+	h.OutlineColor = espColor
+	h.FillTransparency = 0.7
+	h.OutlineTransparency = 0.5
+	h.Parent = char
+	return h
+end
+
+local function removeHighlightForPlayer(plr)
+	local h = highlights[plr]
+	if h and h.Parent then
+		h:Destroy()
+	end
+	highlights[plr] = nil
+end
+
+-- SPEED BOOST
+local function applySpeedBoostToHumanoid(humanoid)
+	if not humanoid then return end
+	-- atualiza baseWalkSpeed sempre que encontramos um humanoid novo
+	baseWalkSpeed = humanoid.WalkSpeed or 16
+	if speedBoostEnabled then
+		humanoid.WalkSpeed = (baseWalkSpeed or 16) * 2
+	else
+		humanoid.WalkSpeed = (baseWalkSpeed or 16)
+	end
+end
+
+local function applySpeedBoostToCurrentCharacter()
+	local char = LocalPlayer.Character
+	if not char then return end
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		applySpeedBoostToHumanoid(humanoid)
+		-- reconectar quando o Humanoid for substituído (algumas vezes troca)
+		humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+			-- se alguém/alguma lógica externa alterar WalkSpeed, garantimos consistência
+			if speedBoostEnabled then
+				if humanoid.WalkSpeed ~= (baseWalkSpeed or 16) * 2 then
+					humanoid.WalkSpeed = (baseWalkSpeed or 16) * 2
+				end
+			end
+		end)
+	end
+end
+
+-- UI: criar ScreenGui com menu menor e botão de abrir/fechar
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ESPMenuGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Botão pequeno para abrir/fechar menu
+local toggleSmall = Instance.new("TextButton")
+toggleSmall.Name = "ToggleMenuButton"
+toggleSmall.Size = UDim2.new(0, 28, 0, 28)
+toggleSmall.Position = UDim2.new(0, 12, 0, 12)
+toggleSmall.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+toggleSmall.TextColor3 = Color3.fromRGB(230,230,230)
+toggleSmall.Font = Enum.Font.SourceSansBold
+toggleSmall.TextSize = 18
+toggleSmall.Text = "≡"
+toggleSmall.BorderSizePixel = 0
+toggleSmall.Parent = screenGui
+local tsCorner = Instance.new("UICorner", toggleSmall)
+tsCorner.CornerRadius = UDim.new(0, 6)
+
+-- Painel do menu (menor)
+local menuFrame = Instance.new("Frame")
+menuFrame.Name = "Menu"
+menuFrame.Size = UDim2.new(0, 160, 0, 120) -- tamanho reduzido
+menuFrame.Position = UDim2.new(0, 12, 0, 48) -- abaixo do botão pequeno
+menuFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+menuFrame.BorderSizePixel = 0
+menuFrame.AnchorPoint = Vector2.new(0, 0)
+menuFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner", menuFrame)
+uiCorner.CornerRadius = UDim.new(0, 6)
+
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, -12, 0, 24)
+title.Position = UDim2.new(0, 6, 0, 6)
+title.BackgroundTransparency = 1
+title.Text = "ESP"
+title.TextColor3 = Color3.fromRGB(230,230,230)
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 16
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = menuFrame
+
+local function makeButton(name, y, text)
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Size = UDim2.new(1, -12, 0, 28)
+	b.Position = UDim2.new(0, 6, 0, y)
+	b.BackgroundColor3 = Color3.fromRGB(50,50,50)
+	b.TextColor3 = Color3.fromRGB(230,230,230)
+	b.Font = Enum.Font.SourceSans
+	b.TextSize = 14
+	b.Text = text
+	b.Parent = menuFrame
+	local c = Instance.new("UICorner", b)
+	c.CornerRadius = UDim.new(0,6)
+	return b
+end
+
+local btnToggleESP = makeButton("ToggleESP", 36, "ESP: ON")
+local btnToggleSpeed = makeButton("ToggleSpeed", 72, "Speed: OFF")
+
+-- cor rápida: vermelho, verde, azul (pequenos botões)
+local colorsLabel = Instance.new("TextLabel")
+colorsLabel.Size = UDim2.new(0, 30, 0, 16)
+colorsLabel.Position = UDim2.new(0, 6, 0, 104)
+colorsLabel.BackgroundTransparency = 1
+colorsLabel.Text = "Cor:"
+colorsLabel.TextColor3 = Color3.fromRGB(200,200,200)
+colorsLabel.Font = Enum.Font.SourceSans
+colorsLabel.TextSize = 12
+colorsLabel.TextXAlignment = Enum.TextXAlignment.Left
+colorsLabel.Parent = menuFrame
+
+local function makeColorButton(col, x)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 28, 0, 16)
+	btn.Position = UDim2.new(0, x, 0, 104)
+	btn.BackgroundColor3 = col
+	btn.Text = ""
+	btn.BorderSizePixel = 0
+	btn.Parent = menuFrame
+	local c = Instance.new("UICorner", btn)
+	c.CornerRadius = UDim.new(0,4)
+	return btn
+end
+
+local colorRed = makeColorButton(Color3.fromRGB(255,0,0), 46)
+local colorGreen = makeColorButton(Color3.fromRGB(0,255,0), 82)
+local colorBlue = makeColorButton(Color3.fromRGB(0,128,255), 118)
+
+local function updateButtons()
+	btnToggleESP.Text = "ESP: " .. (enabledESP and "ON" or "OFF")
+	btnToggleSpeed.Text = "Speed: " .. (speedBoostEnabled and "ON" or "OFF")
+	-- botão pequeno mostra + quando menu fechado
+	toggleSmall.Text = menuFrame.Visible and "≡" or "+"
+end
+
+-- Adicionar jogador (criar highlight)
+local function setupPlayer(plr)
+	-- criar highlight quando o personagem aparecer
+	local function onCharAdded(char)
+		local h = createHighlightForCharacter(char)
+		if h then
+			h.Enabled = enabledESP
+			h.FillColor = espColor
+			h.OutlineColor = espColor
+		end
+		highlights[plr] = h
+	end
+	if plr.Character then
+		onCharAdded(plr.Character)
+	end
+	plr.CharacterAdded:Connect(onCharAdded)
+end
+
+-- Remover jogador (limpar highlight)
+local function cleanupPlayer(plr)
+	removeHighlightForPlayer(plr)
+end
+
+-- Conectar jogadores já presentes
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= LocalPlayer then
+		setupPlayer(plr)
+	end
+end
+
+-- Conectar para novos jogadores
+Players.PlayerAdded:Connect(function(plr)
+	if plr ~= LocalPlayer then
+		setupPlayer(plr)
+	end
+end)
+Players.PlayerRemoving:Connect(function(plr)
+	cleanupPlayer(plr)
+end)
+
+-- Lidar com Character do LocalPlayer para speed
+LocalPlayer.CharacterAdded:Connect(function(char)
+	-- espera o Humanoid um pouco
+	local humanoid = char:WaitForChild("Humanoid", 5)
+	if humanoid then
+		-- atualiza baseWalkSpeed e aplica boost se necessário
+		baseWalkSpeed = humanoid.WalkSpeed or 16
+		applySpeedBoostToHumanoid(humanoid)
+	end
+end)
+
+-- Se o jogador já tiver character ao iniciar (reentrada)
+if LocalPlayer.Character then
+	local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		baseWalkSpeed = humanoid.WalkSpeed or 16
+		applySpeedBoostToHumanoid(humanoid)
+	end
+end
+
+-- Botões do menu
+btnToggleESP.MouseButton1Click:Connect(function()
+	enabledESP = not enabledESP
+	-- ativar/desativar highlights existentes
+	for plr, h in pairs(highlights) do
+		if h then
+			h.Enabled = enabledESP
+		end
+	end
+	updateButtons()
+end)
+
+btnToggleSpeed.MouseButton1Click:Connect(function()
+	speedBoostEnabled = not speedBoostEnabled
+	-- aplicar ao humanoid atual do LocalPlayer
+	if LocalPlayer.Character then
+		local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			-- ajustar baseWalkSpeed se necessário
+			baseWalkSpeed = baseWalkSpeed or humanoid.WalkSpeed or 16
+			if speedBoostEnabled then
+				humanoid.WalkSpeed = (baseWalkSpeed or 16) * 2
+			else
+				humanoid.WalkSpeed = (baseWalkSpeed or 16)
+			end
+		end
+	end
+	updateButtons()
+end)
+
+colorRed.MouseButton1Click:Connect(function()
+	espColor = Color3.fromRGB(255,0,0)
+	for plr, h in pairs(highlights) do
+		if h and h.Parent then
+			h.FillColor = espColor
+			h.OutlineColor = espColor
+		end
+	end
+end)
+colorGreen.MouseButton1Click:Connect(function()
+	espColor = Color3.fromRGB(0,255,0)
+	for plr, h in pairs(highlights) do
+		if h and h.Parent then
+			h.FillColor = espColor
+			h.OutlineColor = espColor
+		end
+	end
+end)
+colorBlue.MouseButton1Click:Connect(function()
+	espColor = Color3.fromRGB(0,128,255)
+	for plr, h in pairs(highlights) do
+		if h and h.Parent then
+			h.FillColor = espColor
+			h.OutlineColor = espColor
+		end
+	end
+end)
+
+-- Toggle abrir/fechar menu
+toggleSmall.MouseButton1Click:Connect(function()
+	menuFrame.Visible = not menuFrame.Visible
+	updateButtons()
+end)
+
+-- Inicializar highlights para quem já tem character
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= LocalPlayer and plr.Character then
+		local h = createHighlightForCharacter(plr.Character)
+		if h then
+			h.Enabled = enabledESP
+			highlights[plr] = h
+		end
+	end
+end
+
+updateButtons()
+
+print("ESP script carregado com Speed Boost e menu compactado.")
